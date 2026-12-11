@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64 (AppleClang)
+            os: macos-latest
+          - name: Windows x64 (MSVC)
+            os: windows-latest
+          - name: Ubuntu x64 (GCC)
+            os: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Ninja (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+
+      - name: Set up MSVC environment (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure
+        run: cmake --preset ci
+
+      - name: Build
+        run: cmake --build --preset ci
+
+      - name: Test
+        run: ctest --preset ci
+
+      - name: Smoke-run hello_render
+        run: ./build/ci/apps/hello_render/hello_render hello.png 320 180
+
+      - name: Upload hello.png
+        uses: actions/upload-artifact@v7
+        with:
+          name: hello-${{ runner.os }}
+          path: hello.png

@@ -1,0 +1,17 @@
+# Build output
+/build/
+/out/
+/cmake-build-*/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+.DS_Store
+CMakeUserPresets.json
+
+# Render output
+*.ppm
+*.png
+*.exr
+!docs/**/*.png
