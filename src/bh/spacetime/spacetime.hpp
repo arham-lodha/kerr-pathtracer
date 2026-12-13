@@ -80,8 +80,40 @@ template <class T = Real> struct InverseMetricComponents {
     constexpr const T& operator()(std::size_t mu, std::size_t nu) const { return m[mu][nu]; }
 };
 
-// TODO(owner): raise(g_inv, p) -> Vec4, lower(g, k) -> Covec4, and
-// contract(Covec4, Vec4) -> T, as free functions on the types above.
+// Raise a covector k_μ to a vector v^μ using the inverse metric g^{μν}.
+// k_μ -> v^μ = g^{μν} k_ν
+template <class T = Real>
+constexpr Vec4<T> raise(const InverseMetricComponents<T>& g_inv, const Covec4<T>& k) {
+    Vec4<T> v{};
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        for (std::size_t nu = 0; nu < 4; ++nu) {
+            v[mu] += g_inv(mu, nu) * k[nu];
+        }
+    }
+    return v;
+}
+
+// Raise a vector v^μ to a covector k_μ using the metric g_{μν}.
+// v^μ -> k_μ = g_{μν} v^ν
+template <class T = Real>
+constexpr Covec4<T> lower(const MetricComponents<T>& g, const Vec4<T>& v) {
+    Covec4<T> k{};
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        for (std::size_t nu = 0; nu < 4; ++nu) {
+            k[mu] += g(mu, nu) * v[nu];
+        }
+    }
+    return k;
+}
+
+// Contract a covector k_μ with a vector v^μ to get a scalar T (apply covector to vector).
+template <class T = Real> constexpr T contract(const Covec4<T>& k, const Vec4<T>& v) {
+    T result = 0;
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        result += k[mu] * v[mu];
+    }
+    return result;
+}
 
 // ---------------------------------------------------------------------------
 // Charts
@@ -136,6 +168,70 @@ concept Spacetime = requires(const S& s, const Point4<Real>& x) {
     { s.to_cartesian(x) } -> std::same_as<Point4<Real>>;
     { s.from_cartesian(x) } -> std::same_as<Point4<Real>>;
 };
+
+// Conserved quantities along geodesics in stationary/axisymmetric spacetimes.
+template <typename T> struct ConservedEnergyAngular {
+    T energy{};    // Energy (conserved along timelike/null geodesics in stationary metrics)
+    T angular_z{}; // Angular momentum along z-axis (conserved in axisymmetric metrics)
+};
+
+template <typename T> struct CarterConstants {
+    T energy{}; // Energy (conserved along timelike/null geodesics in stationary metrics)
+
+    T angular_z{}; // Angular momentum along z-axis (conserved in axisymmetric metrics)
+
+    T carter{}; // Carter constant (conserved in Kerr metric)
+};
+
+template <class S, class State>
+concept HasConservedELz = Spacetime<S> && requires(const S& s, const State& st) {
+    { s.conserved_elz(st) } -> std::same_as<ConservedEnergyAngular<Real>>;
+};
+
+template <class S, class State>
+concept HasCarterConstant = HasConservedELz<S, State> && requires(const S& s, const State& st) {
+    { s.carter_constant(st) } -> std::same_as<Real>;
+    { s.conserved_carter(st) } -> std::same_as<CarterConstants<Real>>;
+};
+
+// Named observer fields in a spacetime (static, ZAMO, circular orbit). Each expects a method
+// four_velocity(const S&, const Point4<Real>&) -> Vec4<Real> to be defined in the spacetime class.
+enum class NamedObserver { Static, Zamo, CircularOrbit };
+
+template <class Obs, class S>
+concept ObserverField =
+    Spacetime<S> && requires(const Obs& obs, const S& s, const Point4<Real>& x) {
+        { obs.four_velocity(s, x) } -> std::same_as<Vec4<Real>>;
+    };
+
+template <class T = Real> struct Jacobian4 {
+    std::array<std::array<T, 4>, 4> m{};         // m[alpha][n] = ∂x_("Cartesian")^α / ∂x^n
+    std::array<std::array<T, 4>, 4> inverse_m{}; // inverse_m[n][alpha] = ∂x^n / ∂x_("Cartesian")^α
+};
+
+template <class S>
+concept HasJacobian = Spacetime<S> && requires(const S& s, const Point4<Real>& x) {
+    { s.cartesian_jacobian(x) } -> std::same_as<Jacobian4<Real>>;
+};
+
+template <class T = Real> constexpr Vec4<T> pushforward(const Jacobian4<T>& J, const Vec4<T>& v) {
+    Vec4<T> result{};
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        for (std::size_t nu = 0; nu < 4; ++nu) {
+            result[mu] += J.m[mu][nu] * v[nu];
+        }
+    }
+    return result;
+}
+
+template <class T> constexpr Covec4<T> pullback(const Jacobian4<T>& J, const Covec4<T>& v) {
+    Covec4<T> result{};
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        for (std::size_t nu = 0; nu < 4; ++nu) {
+            result[mu] += J.inverse_m[mu][nu] * v[nu];
+        }
+    }
+}
 
 // Runtime selection (later): once the concrete classes exist, choose one per
 // render with
