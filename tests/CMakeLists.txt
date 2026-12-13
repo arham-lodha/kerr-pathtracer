@@ -4,6 +4,7 @@ add_executable(bh_tests
     test_main.cpp
     test_sanity.cpp
     test_image.cpp
+    test_spacetime_interface.cpp
 )
 target_link_libraries(bh_tests PRIVATE bh::core doctest::doctest)
 
