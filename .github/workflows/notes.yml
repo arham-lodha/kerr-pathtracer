@@ -1,0 +1,31 @@
+name: Notes
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/notes/**", ".github/workflows/notes.yml"]
+  pull_request:
+    paths: ["docs/notes/**", ".github/workflows/notes.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-notes:
+    name: Build Typst notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: typst-community/setup-typst@v4
+
+      - name: Compile
+        run: typst compile docs/notes/main.typ docs/notes/notes.pdf
+
+      - name: Upload PDF
+        uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: docs/notes/notes.pdf
