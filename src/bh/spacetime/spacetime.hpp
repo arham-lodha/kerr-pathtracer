@@ -231,6 +231,8 @@ template <class T> constexpr Covec4<T> pullback(const Jacobian4<T>& J, const Cov
             result[mu] += J.inverse_m[mu][nu] * v[nu];
         }
     }
+
+    return result;
 }
 
 // Runtime selection (later): once the concrete classes exist, choose one per
