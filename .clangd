@@ -1,0 +1,4 @@
+CompileFlags:
+  # CMake presets write compile_commands.json to build/<preset>/, where
+  # clangd does not look by default. Run `cmake --preset debug` once first.
+  CompilationDatabase: build/debug
