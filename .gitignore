@@ -17,4 +17,4 @@ CMakeUserPresets.json
 !docs/**/*.png
 
 # Typst notes output
-docs/notes/*.pdf
+docs/notes/**/*.pdf
