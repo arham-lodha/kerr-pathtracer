@@ -4,7 +4,6 @@
 #include <bh/integrator/ode_space.hpp>
 #include <bh/spacetime/spacetime.hpp>
 #include <cmath>
-#include <concepts>
 #include <cstddef>
 #include <type_traits>
 
