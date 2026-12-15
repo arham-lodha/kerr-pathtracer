@@ -17,7 +17,7 @@
 // flow is the Hamiltonian flow of H = ½ g^{μν}(x) p_μ p_ν. The integrator
 // needs g^{μν} and ∂_α g^{μν}; the derivative is meant to come from
 // forward-mode AD by calling a templated inverse_metric<T> with a dual-number
-// T (bh::Dual, bh::Jet; see SpacetimeAD below).
+// T (bh::DualN carrying all four directions at once, bh::Dual, bh::Jet; see SpacetimeAD below).
 // Conventions: signature (-,+,+,+), G = c = 1, index 0 is the time coordinate.
 //
 // This file only defines types and the concept. All metric formulas live in
@@ -29,6 +29,7 @@
 
 #include "bh/config.hpp"
 #include "bh/math/dual.hpp"
+#include "bh/math/dual_n.hpp"
 #include "bh/math/jets.hpp"
 
 namespace bh {
@@ -161,7 +162,7 @@ enum class Chart {
 // metric and inverse_metric should be templates on the scalar type
 // (template <class T> ... metric(const Point4<T>&) const) so AD can be used.
 // `Spacetime` checks only the Real instantiation; `SpacetimeAD` (below) also checks that the
-// same functions can be called with Dual and Jet points, which is what the integrator needs.
+// same functions can be called with DualN and Jet points, which is what the integrator needs.
 //
 // Deliberately NOT in the concept (generic code built on top of it):
 // Hamilton's equations, raising/lowering, the null check, tetrads, redshift,
@@ -184,17 +185,18 @@ concept Spacetime = requires(const S& s, const Point4<Real>& x) {
     { s.from_cartesian(x) } -> std::same_as<Point4<Real>>;
 };
 
-/// A Spacetime whose metric and inverse metric can be evaluated with the AD scalars: first-order
-/// Dual (for d_a g^{mn}) and a second-order Jet (for higher derivatives). A metric that does
-/// something only a Real can do (qualified std:: calls, a helper taking Real, ...) satisfies
-/// `Spacetime` but not this, and the error then points here instead of deep inside a template.
-/// This checks the declared signatures only; whether the body compiles for a given T is found out
-/// when it is instantiated (tests/test_autodiff_gradient.cpp shows how to exercise one).
+/// A Spacetime whose metric and inverse metric can be evaluated with the AD scalars: DualN<Real, 4>
+/// (all four d_a g^{mn} from one evaluation, what geodesic_rhs uses) and a second-order Jet (for
+/// higher derivatives). A metric that does something only a Real can do (qualified std:: calls, a
+/// helper taking Real, ...) satisfies `Spacetime` but not this, and the error then points here
+/// instead of deep inside a template. This checks the declared signatures only; whether the body
+/// compiles for a given T is found out when it is instantiated (tests/test_autodiff_gradient.cpp
+/// and tests/test_dual_n.cpp show how to exercise one).
 template <class S>
-concept SpacetimeAD = Spacetime<S> && requires(const S& s, const Point4<Dual<Real>>& xd,
+concept SpacetimeAD = Spacetime<S> && requires(const S& s, const Point4<DualN<Real, 4>>& xd,
                                                const Point4<Jet<Real, 2>>& xj) {
-    { s.metric(xd) } -> std::same_as<MetricComponents<Dual<Real>>>;
-    { s.inverse_metric(xd) } -> std::same_as<InverseMetricComponents<Dual<Real>>>;
+    { s.metric(xd) } -> std::same_as<MetricComponents<DualN<Real, 4>>>;
+    { s.inverse_metric(xd) } -> std::same_as<InverseMetricComponents<DualN<Real, 4>>>;
     { s.metric(xj) } -> std::same_as<MetricComponents<Jet<Real, 2>>>;
     { s.inverse_metric(xj) } -> std::same_as<InverseMetricComponents<Jet<Real, 2>>>;
 };
