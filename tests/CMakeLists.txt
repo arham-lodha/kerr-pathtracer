@@ -5,6 +5,7 @@ add_executable(bh_tests
     test_sanity.cpp
     test_image.cpp
     test_dual.cpp
+    test_dual_n.cpp
     test_jets.cpp
     test_ad_functions.cpp
     test_autodiff_gradient.cpp
