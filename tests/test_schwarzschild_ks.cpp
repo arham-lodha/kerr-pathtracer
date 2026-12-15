@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 #include "bh/math/dual.hpp"
 #include "bh/math/jets.hpp"

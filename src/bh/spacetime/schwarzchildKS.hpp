@@ -15,7 +15,7 @@ class SchwarzschildKS {
 
     constexpr Real mass() const noexcept { return mass_; }
 
-    constexpr Real radius(Point4<Real> x) const noexcept {
+    Real radius(Point4<Real> x) const noexcept {
         // In Schwarzschild, the radius is just the Euclidean distance from the origin in spatial
         // coordinates.
         return std::sqrt(x[1] * x[1] + x[2] * x[2] + x[3] * x[3]);
