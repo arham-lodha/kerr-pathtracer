@@ -5,8 +5,8 @@ Empty on purpose. This is where the `Spacetime` interface and the metrics go
 
 - [x] `Spacetime` interface skeleton: types + concept in `spacetime.hpp`
       (still to do: `raise`/`lower`/`contract`, `bh::Dual` for AD)
-- [ ] Minkowski (first test target: straight lines)
-- [ ] Schwarzschild (weak-field deflection 4M/b, critical b = 3√3 M)
+- [x] Minkowski (first test target: straight lines)
+- [x] Schwarzschild (weak-field deflection 4M/b, critical b = 3√3 M)
 - [ ] Kerr in Kerr–Schild coordinates
 - [ ] Kerr in Boyer–Lindquist (independent cross-check)
 
