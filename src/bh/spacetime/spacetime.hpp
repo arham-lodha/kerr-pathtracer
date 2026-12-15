@@ -121,6 +121,14 @@ template <class T> constexpr T contract(const Covec4<T>& k, const Vec4<T>& v) {
     return result;
 }
 
+template <class T> constexpr T advance(const Point4<T>& x, const Vec4<T>& v, T dt) {
+    Point4<T> result{};
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        result[mu] = x[mu] + v[mu] * dt;
+    }
+    return result;
+}
+
 // ---------------------------------------------------------------------------
 // Charts
 // ---------------------------------------------------------------------------
