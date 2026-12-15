@@ -13,6 +13,7 @@
 #let repo = "https://github.com/arham-lodha/kerr-pathtracer/blob/main/"
 #let src(path) = link(repo + path, raw(path))
 
+
 // Notation macros: define your conventions here once.
 
 // Document-wide setup, applied in main.typ via `#show: notes`.

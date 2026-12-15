@@ -4,7 +4,14 @@ add_executable(bh_tests
     test_main.cpp
     test_sanity.cpp
     test_image.cpp
+    test_dual.cpp
+    test_jets.cpp
+    test_ad_functions.cpp
+    test_autodiff_gradient.cpp
+    test_tensor_transforms.cpp
     test_spacetime_interface.cpp
+    test_minkowski.cpp
+    test_schwarzschild_ks.cpp
 )
 target_link_libraries(bh_tests PRIVATE bh::core doctest::doctest)
 
