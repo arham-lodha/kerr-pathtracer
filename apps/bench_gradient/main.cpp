@@ -15,6 +15,18 @@
 // (sin, exp, sqrt, atan2) for what a Boyer-Lindquist metric costs. The stand-in is NOT a metric;
 // it only has to be smooth, symmetric and t-independent.
 //
+// Second section: g^{mn} is symmetric, so only 10 of its 16 entries are independent. For the whole
+// right-hand side (dx and dp from one DualN<4> evaluation, as geodesic_rhs does) it compares
+//
+//   fill        : the metric computes all 16 entries   vs   computes 10 and mirrors
+//   contraction : sum over 16 entries, g * p * p (as geodesic_rhs does today)
+//                 sum over 16 entries, g * (p p) with p_m p_n computed once
+//                 sum over the 10 entries, off-diagonals counted twice, p_m p_n computed once
+//
+// The middle contraction is there to separate the gain from symmetry from the gain from computing
+// p_m p_n once. The mirrored fill is a bench-local copy of SchwarzschildKS::inverse_metric (the
+// toy field already computes each pair once, so it has only the contraction rows).
+//
 // Every method is checked against `dual x4` on every point before timing, so a fast wrong answer
 // cannot win. Build with the release preset: a Debug build measures nothing useful.
 #include <algorithm>
@@ -25,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
+#include <type_traits>
 #include <vector>
 
 #include "bh/math/dual.hpp"
@@ -168,16 +181,21 @@ std::vector<Sample> make_samples(size_t count) {
     return out;
 }
 
+/// dx and dp of Hamilton's equations: what geodesic_rhs returns.
+struct Rhs {
+    Grad4 dx{}, dp{};
+};
+
+inline Real checksum(const Grad4& d) { return d[0] + d[1] + d[2] + d[3]; }
+inline Real checksum(const Rhs& r) { return checksum(r.dx) + checksum(r.dp); }
+
 template <class Method>
 double time_ns_per_call(const std::vector<Sample>& samples, const Method& method, int trials) {
     double best = 1e300;
     for (int t = 0; t < trials; ++t) {
         const auto t0 = std::chrono::steady_clock::now();
         Real acc = 0;
-        for (const auto& s : samples) {
-            const Grad4 dp = method(s.x, s.p);
-            acc += dp[0] + dp[1] + dp[2] + dp[3];
-        }
+        for (const auto& s : samples) acc += checksum(method(s.x, s.p));
         keep(acc);
         const auto t1 = std::chrono::steady_clock::now();
         best = std::min(best, std::chrono::duration<double, std::nano>(t1 - t0).count() /
@@ -240,6 +258,191 @@ bool run(const char* title, const F& field, const std::vector<Sample>& samples, 
     return true;
 }
 
+// ---- symmetry: 10 entries instead of 16 -----------------------------------------------------
+
+enum class Contraction {
+    Full,           ///< 16 entries, g * p_m * p_n inside the loop (geodesic_rhs today)
+    FullPrecomputed, ///< 16 entries, g * (p_m p_n) with the products computed once
+    Symmetric,      ///< 10 entries, off-diagonals counted twice, products computed once
+};
+
+/// dx^m = g^{mn} p_n and dp_a = -1/2 (d_a g^{mn}) p_m p_n from one DualN<4> evaluation of `field`.
+template <Contraction C, class F>
+Rhs rhs_dual_n(const F& field, const Point4<Real>& x, const Covec4<Real>& p) {
+    Point4<DualN<Real, 4>> xn;
+    for (size_t mu = 0; mu < 4; ++mu) xn[mu] = DualN<Real, 4>::variable(x[mu], mu);
+    const auto g = field(xn);
+
+    Rhs out{};
+    if constexpr (C == Contraction::Full) {
+        for (size_t mu = 0; mu < 4; ++mu)
+            for (size_t nu = 0; nu < 4; ++nu) out.dx[mu] += g(mu, nu).value * p[nu];
+        for (size_t a = 0; a < 4; ++a) {
+            Real sum = 0;
+            for (size_t mu = 0; mu < 4; ++mu)
+                for (size_t nu = 0; nu < 4; ++nu) sum += g(mu, nu).grad[a] * p[mu] * p[nu];
+            out.dp[a] = -0.5 * sum;
+        }
+    } else if constexpr (C == Contraction::FullPrecomputed) {
+        for (size_t mu = 0; mu < 4; ++mu) {
+            for (size_t nu = 0; nu < 4; ++nu) {
+                const Real pp = p[mu] * p[nu];
+                out.dx[mu] += g(mu, nu).value * p[nu];
+                for (size_t a = 0; a < 4; ++a) out.dp[a] += g(mu, nu).grad[a] * pp;
+            }
+        }
+        for (size_t a = 0; a < 4; ++a) out.dp[a] *= -0.5;
+    } else {
+        for (size_t mu = 0; mu < 4; ++mu) {
+            for (size_t nu = mu; nu < 4; ++nu) {
+                const Real weighted_pp = (mu == nu ? 1.0 : 2.0) * (p[mu] * p[nu]);
+                out.dx[mu] += g(mu, nu).value * p[nu];
+                if (nu != mu) out.dx[nu] += g(mu, nu).value * p[mu];
+                for (size_t a = 0; a < 4; ++a) out.dp[a] += g(mu, nu).grad[a] * weighted_pp;
+            }
+        }
+        for (size_t a = 0; a < 4; ++a) out.dp[a] *= -0.5;
+    }
+    return out;
+}
+
+/// Bench-local copy of SchwarzschildKS::inverse_metric (g^{mn} = eta^{mn} - (2M/r) l^m l^n) that
+/// computes the 10 independent entries and mirrors them, instead of all 16.
+template <class T> InverseMetricComponents<T> schwarzschild_inverse_mirrored(const Point4<T>& x) {
+    constexpr Real mass = 1.0;
+    using std::sqrt;
+    const T r = sqrt(x[1] * x[1] + x[2] * x[2] + x[3] * x[3]);
+    const T two_H = 2.0 * mass / r;
+    const bh::Vec4<T> l{T(-1.0), x[1] / r, x[2] / r, x[3] / r};
+
+    InverseMetricComponents<T> g_inv{};
+    for (size_t mu = 0; mu < 4; ++mu) {
+        for (size_t nu = mu; nu < 4; ++nu) {
+            const Real eta = (mu != nu) ? 0.0 : (mu == 0 ? -1.0 : 1.0);
+            g_inv(mu, nu) = T(eta) - two_H * l[mu] * l[nu];
+            g_inv(nu, mu) = g_inv(mu, nu);
+        }
+    }
+    return g_inv;
+}
+
+/// All variants must agree with the dual x4 gradient and with raise() on the plain metric.
+template <class F, class... Variants>
+bool verify_rhs(const F& field, const std::vector<Sample>& samples, const Variants&... variants) {
+    // dx and dp are signed sums, so a different summation order changes the result by about
+    // eps * (sum of the absolute values of the terms), however small the sum itself is (it is
+    // small near l.p = 0 in Schwarzschild, where the terms cancel almost completely). The fair
+    // error measure is therefore |difference| / (sum of |terms|): ~1e-16 for rounding, and far
+    // larger for a real bug. The component-wise relative error is printed for information.
+    constexpr size_t n_variants = sizeof...(Variants);
+    std::array<Real, n_variants> scaled{}, componentwise{};
+    const auto compare = [&](size_t v, const Rhs& got, const Rhs& ref, const Rhs& terms) {
+        for (const auto vec : {&Rhs::dx, &Rhs::dp}) {
+            for (size_t a = 0; a < 4; ++a) {
+                const Real diff = std::abs((got.*vec)[a] - (ref.*vec)[a]);
+                scaled[v] = std::max(scaled[v], diff / std::max((terms.*vec)[a], Real(1e-300)));
+                const Real own = std::max(std::abs((ref.*vec)[a]), Real(1e-300));
+                componentwise[v] = std::max(componentwise[v], diff / own);
+            }
+        }
+    };
+    for (const auto& s : samples) {
+        Rhs ref;
+        ref.dp = dp_dual(field, s.x, s.p, 0);
+        const auto g = field(s.x);
+        for (size_t mu = 0; mu < 4; ++mu)
+            for (size_t nu = 0; nu < 4; ++nu) ref.dx[mu] += g(mu, nu) * s.p[nu];
+
+        // Sum of the absolute values of the terms that make up each component.
+        Point4<DualN<Real, 4>> xn;
+        for (size_t mu = 0; mu < 4; ++mu) xn[mu] = DualN<Real, 4>::variable(s.x[mu], mu);
+        const auto gn = field(xn);
+        Rhs terms;
+        for (size_t mu = 0; mu < 4; ++mu) {
+            for (size_t nu = 0; nu < 4; ++nu) {
+                terms.dx[mu] += std::abs(gn(mu, nu).value * s.p[nu]);
+                for (size_t a = 0; a < 4; ++a)
+                    terms.dp[a] += 0.5 * std::abs(gn(mu, nu).grad[a] * s.p[mu] * s.p[nu]);
+            }
+        }
+
+        size_t v = 0;
+        (compare(v++, variants(s.x, s.p), ref, terms), ...);
+    }
+    Real worst = 0;
+    for (size_t v = 0; v < n_variants; ++v) {
+        std::printf("  verification, variant %zu: error / sum|terms| %.2e   (component-wise %.2e)\n",
+                    v, scaled[v], componentwise[v]);
+        worst = std::max(worst, scaled[v]);
+    }
+    return worst < 1e-13;
+}
+
+/// `sym_fill` is the mirrored-fill version of the field, or nullptr when the field has none.
+template <class FFull, class FSym>
+bool run_symmetry(const char* title, const FFull& full_fill, [[maybe_unused]] const FSym& sym_fill,
+                  const std::vector<Sample>& samples, int trials) {
+    constexpr bool has_sym_fill = !std::is_same_v<FSym, std::nullptr_t>;
+    std::printf("\n%s: 16 vs 10 entries, full right-hand side  (%zu points, best of %d trials)\n",
+                title, samples.size(), trials);
+
+    const auto full = [&](auto& x, auto& p) {
+        return rhs_dual_n<Contraction::Full>(full_fill, x, p);
+    };
+    const auto full_pre = [&](auto& x, auto& p) {
+        return rhs_dual_n<Contraction::FullPrecomputed>(full_fill, x, p);
+    };
+    const auto sym = [&](auto& x, auto& p) {
+        return rhs_dual_n<Contraction::Symmetric>(full_fill, x, p);
+    };
+
+    bool ok;
+    if constexpr (has_sym_fill) {
+        const auto mirrored_full = [&](auto& x, auto& p) {
+            return rhs_dual_n<Contraction::Full>(sym_fill, x, p);
+        };
+        const auto mirrored_pre = [&](auto& x, auto& p) {
+            return rhs_dual_n<Contraction::FullPrecomputed>(sym_fill, x, p);
+        };
+        const auto mirrored_sym = [&](auto& x, auto& p) {
+            return rhs_dual_n<Contraction::Symmetric>(sym_fill, x, p);
+        };
+        ok = verify_rhs(full_fill, samples, full, full_pre, sym, mirrored_full, mirrored_pre,
+                        mirrored_sym);
+    } else {
+        ok = verify_rhs(full_fill, samples, full, full_pre, sym);
+    }
+    if (!ok) {
+        std::printf("  FAILED verification, not timing\n");
+        return false;
+    }
+
+    std::vector<Row> rows;
+    const auto add = [&](const char* name, const auto& method) {
+        rows.push_back({name, time_ns_per_call(samples, method, trials)});
+    };
+    add("16 fill, 16 sum (today)", full);
+    add("16 fill, 16 sum, pp once", full_pre);
+    add("16 fill, 10 sum", sym);
+    if constexpr (has_sym_fill) {
+        add("10 fill, 16 sum", [&](auto& x, auto& p) {
+            return rhs_dual_n<Contraction::Full>(sym_fill, x, p);
+        });
+        add("10 fill, 16 sum, pp once", [&](auto& x, auto& p) {
+            return rhs_dual_n<Contraction::FullPrecomputed>(sym_fill, x, p);
+        });
+        add("10 fill, 10 sum", [&](auto& x, auto& p) {
+            return rhs_dual_n<Contraction::Symmetric>(sym_fill, x, p);
+        });
+    }
+
+    const double base = rows[0].ns;
+    std::printf("  %-28s %10s %14s\n", "fill, contraction", "ns/call", "vs today");
+    for (const auto& r : rows)
+        std::printf("  %-28s %10.1f %13.2fx\n", r.name, r.ns, base / r.ns);
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -258,5 +461,9 @@ int main(int argc, char** argv) {
     bool ok = true;
     ok &= run("SchwarzschildKS::inverse_metric", schw, samples, trials);
     ok &= run("transcendental-heavy toy field", toy, samples, trials);
+
+    const auto schw_mirrored = [](const auto& x) { return schwarzschild_inverse_mirrored(x); };
+    ok &= run_symmetry("SchwarzschildKS", schw, schw_mirrored, samples, trials);
+    ok &= run_symmetry("transcendental-heavy toy field", toy, nullptr, samples, trials);
     return ok ? 0 : 1;
 }
