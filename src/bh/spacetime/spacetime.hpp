@@ -17,8 +17,7 @@
 // flow is the Hamiltonian flow of H = ½ g^{μν}(x) p_μ p_ν. The integrator
 // needs g^{μν} and ∂_α g^{μν}; the derivative is meant to come from
 // forward-mode AD by calling a templated inverse_metric<T> with a dual-number
-// T (TODO: add bh::Dual and require it in the concept below).
-//
+// T (bh::Dual, bh::Jet; see SpacetimeAD below).
 // Conventions: signature (-,+,+,+), G = c = 1, index 0 is the time coordinate.
 //
 // This file only defines types and the concept. All metric formulas live in
@@ -29,6 +28,8 @@
 #include <cstddef>
 
 #include "bh/config.hpp"
+#include "bh/math/dual.hpp"
+#include "bh/math/jets.hpp"
 
 namespace bh {
 
@@ -40,49 +41,53 @@ namespace bh {
 // between Vec4 and Covec4 must go through the metric (raise/lower).
 // Each is templated on the scalar so the same code runs with Real or with
 // dual numbers for automatic differentiation.
+//
+// Two storage templates (4 components, 4x4 components) are distinguished only
+// by an empty tag type, so Vec4<T> and Covec4<T> share their code but are
+// unrelated types: there is no conversion between different tags.
+
+namespace tag {
+struct Point;      ///< coordinates x^μ
+struct Vector;     ///< upper index
+struct Covector;   ///< lower index
+struct LowerLower; ///< both indices down (g_{μν})
+struct UpperUpper; ///< both indices up (g^{μν})
+} // namespace tag
+
+template <class Tag, class T> struct Components4 {
+    std::array<T, 4> c{};
+    constexpr T& operator[](std::size_t mu) { return c[mu]; }
+    constexpr const T& operator[](std::size_t mu) const { return c[mu]; }
+};
+
+template <class Tag, class T> struct Components4x4 {
+    std::array<std::array<T, 4>, 4> m{};
+    constexpr T& operator()(std::size_t mu, std::size_t nu) { return m[mu][nu]; }
+    constexpr const T& operator()(std::size_t mu, std::size_t nu) const { return m[mu][nu]; }
+};
 
 /// Coordinates x^μ = φ(p) of a point in the spacetime's chart.
 /// Not a vector: adding two points has no meaning in a curved chart.
-template <class T = Real> struct Point4 {
-    std::array<T, 4> c{};
-    constexpr T& operator[](std::size_t mu) { return c[mu]; }
-    constexpr const T& operator[](std::size_t mu) const { return c[mu]; }
-};
+template <class T = Real> using Point4 = Components4<tag::Point, T>;
 
 /// Tangent vector v = v^μ ∂_μ (upper index), e.g. a ray direction k^μ or an
 /// observer's 4-velocity u^μ.
-template <class T = Real> struct Vec4 {
-    std::array<T, 4> c{};
-    constexpr T& operator[](std::size_t mu) { return c[mu]; }
-    constexpr const T& operator[](std::size_t mu) const { return c[mu]; }
-};
+template <class T = Real> using Vec4 = Components4<tag::Vector, T>;
 
 /// Covector α = α_μ dx^μ (lower index), e.g. a ray's momentum p_μ.
-template <class T = Real> struct Covec4 {
-    std::array<T, 4> c{};
-    constexpr T& operator[](std::size_t mu) { return c[mu]; }
-    constexpr const T& operator[](std::size_t mu) const { return c[mu]; }
-};
+template <class T = Real> using Covec4 = Components4<tag::Covector, T>;
 
 /// Components g_{μν} of the metric (both indices down). Symmetric; stored as
 /// a full 4x4 for simplicity. Maps Vec4 -> Covec4 (lowering).
-template <class T = Real> struct MetricComponents {
-    std::array<std::array<T, 4>, 4> m{};
-    constexpr T& operator()(std::size_t mu, std::size_t nu) { return m[mu][nu]; }
-    constexpr const T& operator()(std::size_t mu, std::size_t nu) const { return m[mu][nu]; }
-};
+template <class T = Real> using MetricComponents = Components4x4<tag::LowerLower, T>;
 
 /// Components g^{μν} of the inverse metric (both indices up). Symmetric.
 /// Maps Covec4 -> Vec4 (raising).
-template <class T = Real> struct InverseMetricComponents {
-    std::array<std::array<T, 4>, 4> m{};
-    constexpr T& operator()(std::size_t mu, std::size_t nu) { return m[mu][nu]; }
-    constexpr const T& operator()(std::size_t mu, std::size_t nu) const { return m[mu][nu]; }
-};
+template <class T = Real> using InverseMetricComponents = Components4x4<tag::UpperUpper, T>;
 
 // Raise a covector k_μ to a vector v^μ using the inverse metric g^{μν}.
 // k_μ -> v^μ = g^{μν} k_ν
-template <class T = Real>
+template <class T>
 constexpr Vec4<T> raise(const InverseMetricComponents<T>& g_inv, const Covec4<T>& k) {
     Vec4<T> v{};
     for (std::size_t mu = 0; mu < 4; ++mu) {
@@ -93,10 +98,9 @@ constexpr Vec4<T> raise(const InverseMetricComponents<T>& g_inv, const Covec4<T>
     return v;
 }
 
-// Raise a vector v^μ to a covector k_μ using the metric g_{μν}.
+// Lower a vector v^μ to a covector k_μ using the metric g_{μν}.
 // v^μ -> k_μ = g_{μν} v^ν
-template <class T = Real>
-constexpr Covec4<T> lower(const MetricComponents<T>& g, const Vec4<T>& v) {
+template <class T> constexpr Covec4<T> lower(const MetricComponents<T>& g, const Vec4<T>& v) {
     Covec4<T> k{};
     for (std::size_t mu = 0; mu < 4; ++mu) {
         for (std::size_t nu = 0; nu < 4; ++nu) {
@@ -107,8 +111,10 @@ constexpr Covec4<T> lower(const MetricComponents<T>& g, const Vec4<T>& v) {
 }
 
 // Contract a covector k_μ with a vector v^μ to get a scalar T (apply covector to vector).
-template <class T = Real> constexpr T contract(const Covec4<T>& k, const Vec4<T>& v) {
-    T result = 0;
+template <class T> constexpr T contract(const Covec4<T>& k, const Vec4<T>& v) {
+    // Value-init, not `= 0`: for nested jets (Jet<Jet<Real>>) an int would need two
+    // user-defined conversions.
+    T result{};
     for (std::size_t mu = 0; mu < 4; ++mu) {
         result += k[mu] * v[mu];
     }
@@ -146,7 +152,8 @@ enum class Chart {
 //
 // metric and inverse_metric should be templates on the scalar type
 // (template <class T> ... metric(const Point4<T>&) const) so AD can be used.
-// Only the Real instantiation is checked here until bh::Dual exists.
+// `Spacetime` checks only the Real instantiation; `SpacetimeAD` (below) also checks that the
+// same functions can be called with Dual and Jet points, which is what the integrator needs.
 //
 // Deliberately NOT in the concept (generic code built on top of it):
 // Hamilton's equations, raising/lowering, the null check, tetrads, redshift,
@@ -169,18 +176,31 @@ concept Spacetime = requires(const S& s, const Point4<Real>& x) {
     { s.from_cartesian(x) } -> std::same_as<Point4<Real>>;
 };
 
+/// A Spacetime whose metric and inverse metric can be evaluated with the AD scalars: first-order
+/// Dual (for d_a g^{mn}) and a second-order Jet (for higher derivatives). A metric that does
+/// something only a Real can do (qualified std:: calls, a helper taking Real, ...) satisfies
+/// `Spacetime` but not this, and the error then points here instead of deep inside a template.
+/// This checks the declared signatures only; whether the body compiles for a given T is found out
+/// when it is instantiated (tests/test_autodiff_gradient.cpp shows how to exercise one).
+template <class S>
+concept SpacetimeAD = Spacetime<S> && requires(const S& s, const Point4<Dual<Real>>& xd,
+                                               const Point4<Jet<Real, 2>>& xj) {
+    { s.metric(xd) } -> std::same_as<MetricComponents<Dual<Real>>>;
+    { s.inverse_metric(xd) } -> std::same_as<InverseMetricComponents<Dual<Real>>>;
+    { s.metric(xj) } -> std::same_as<MetricComponents<Jet<Real, 2>>>;
+    { s.inverse_metric(xj) } -> std::same_as<InverseMetricComponents<Jet<Real, 2>>>;
+};
+
 // Conserved quantities along geodesics in stationary/axisymmetric spacetimes.
-template <typename T> struct ConservedEnergyAngular {
+template <class T> struct ConservedEnergyAngular {
     T energy{};    // Energy (conserved along timelike/null geodesics in stationary metrics)
     T angular_z{}; // Angular momentum along z-axis (conserved in axisymmetric metrics)
 };
 
-template <typename T> struct CarterConstants {
-    T energy{}; // Energy (conserved along timelike/null geodesics in stationary metrics)
-
+template <class T> struct CarterConstants {
+    T energy{};    // Energy (conserved along timelike/null geodesics in stationary metrics)
     T angular_z{}; // Angular momentum along z-axis (conserved in axisymmetric metrics)
-
-    T carter{}; // Carter constant (conserved in Kerr metric)
+    T carter{};    // Carter constant (conserved in Kerr metric)
 };
 
 template <class S, class State>
@@ -190,7 +210,6 @@ concept HasConservedELz = Spacetime<S> && requires(const S& s, const State& st) 
 
 template <class S, class State>
 concept HasCarterConstant = HasConservedELz<S, State> && requires(const S& s, const State& st) {
-    { s.carter_constant(st) } -> std::same_as<Real>;
     { s.conserved_carter(st) } -> std::same_as<CarterConstants<Real>>;
 };
 
@@ -204,9 +223,19 @@ concept ObserverField =
         { obs.four_velocity(s, x) } -> std::same_as<Vec4<Real>>;
     };
 
+/// Jacobian of the chart -> Cartesian map at a point, and its inverse.
 template <class T = Real> struct Jacobian4 {
-    std::array<std::array<T, 4>, 4> m{};         // m[alpha][n] = ∂x_("Cartesian")^α / ∂x^n
-    std::array<std::array<T, 4>, 4> inverse_m{}; // inverse_m[n][alpha] = ∂x^n / ∂x_("Cartesian")^α
+    std::array<std::array<T, 4>, 4> m{};         // m[α][ν] = ∂x_cart^α / ∂x^ν
+    std::array<std::array<T, 4>, 4> inverse_m{}; // inverse_m[ν][α] = ∂x^ν / ∂x_cart^α
+
+    /// The Jacobian of the opposite map (Cartesian -> chart): the roles of m and inverse_m swap.
+    /// pushforward(J.inverted(), v) carries a Cartesian vector back to the chart.
+    constexpr Jacobian4 inverted() const {
+        Jacobian4 result;
+        result.m = inverse_m;
+        result.inverse_m = m;
+        return result;
+    }
 };
 
 template <class S>
@@ -214,7 +243,16 @@ concept HasJacobian = Spacetime<S> && requires(const S& s, const Point4<Real>& x
     { s.cartesian_jacobian(x) } -> std::same_as<Jacobian4<Real>>;
 };
 
-template <class T = Real> constexpr Vec4<T> pushforward(const Jacobian4<T>& J, const Vec4<T>& v) {
+// A change of coordinates φ with Jacobian J carries both vectors and covectors along with it
+// ("pushforward"); the two overloads are told apart by their component type.
+//
+//   vector:    v'^α = J^α_ν v^ν                 (uses m)
+//   covector:  k'_α = (J^{-1})^ν_α k_ν          (uses inverse_m)
+//
+// The covector rule is what keeps the pairing k_μ v^μ the same number in both charts.
+// To go the other way, pass J.inverted().
+
+template <class T> constexpr Vec4<T> pushforward(const Jacobian4<T>& J, const Vec4<T>& v) {
     Vec4<T> result{};
     for (std::size_t mu = 0; mu < 4; ++mu) {
         for (std::size_t nu = 0; nu < 4; ++nu) {
@@ -224,14 +262,13 @@ template <class T = Real> constexpr Vec4<T> pushforward(const Jacobian4<T>& J, c
     return result;
 }
 
-template <class T> constexpr Covec4<T> pullback(const Jacobian4<T>& J, const Covec4<T>& v) {
+template <class T> constexpr Covec4<T> pushforward(const Jacobian4<T>& J, const Covec4<T>& k) {
     Covec4<T> result{};
     for (std::size_t mu = 0; mu < 4; ++mu) {
         for (std::size_t nu = 0; nu < 4; ++nu) {
-            result[mu] += J.inverse_m[mu][nu] * v[nu];
+            result[mu] += J.inverse_m[nu][mu] * k[nu];
         }
     }
-
     return result;
 }
 

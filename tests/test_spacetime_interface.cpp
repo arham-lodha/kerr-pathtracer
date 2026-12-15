@@ -50,13 +50,33 @@ struct SwappedIndicesProbe {
     Point4<Real> from_cartesian(const Point4<Real>& x) const;
 };
 
+// Satisfies Spacetime, but its metric functions only accept Real: not usable with AD.
+struct RealOnlyProbe {
+    static constexpr Chart chart = Chart::MinkowskiCartesian;
+    Real mass() const;
+    Real horizon_radius() const;
+    Real radius(const Point4<Real>& x) const;
+    MetricComponents<Real> metric(const Point4<Real>& x) const;
+    InverseMetricComponents<Real> inverse_metric(const Point4<Real>& x) const;
+    Point4<Real> to_cartesian(const Point4<Real>& x) const;
+    Point4<Real> from_cartesian(const Point4<Real>& x) const;
+};
+
 static_assert(bh::Spacetime<CompleteProbe>);
+static_assert(bh::SpacetimeAD<CompleteProbe>);
+static_assert(bh::Spacetime<RealOnlyProbe>);
+static_assert(!bh::SpacetimeAD<RealOnlyProbe>);
+static_assert(!bh::SpacetimeAD<NoInverseProbe>);
 static_assert(!bh::Spacetime<NoInverseProbe>);
 static_assert(!bh::Spacetime<SwappedIndicesProbe>);
 
 // Vectors and covectors are distinct types.
 static_assert(!std::is_same_v<bh::Vec4<Real>, bh::Covec4<Real>>);
 static_assert(!std::is_convertible_v<bh::Vec4<Real>, bh::Covec4<Real>>);
+static_assert(!std::is_same_v<bh::Point4<Real>, bh::Vec4<Real>>);
+static_assert(!std::is_convertible_v<bh::Covec4<Real>, bh::Vec4<Real>>);
+static_assert(!std::is_same_v<MetricComponents<Real>, InverseMetricComponents<Real>>);
+static_assert(!std::is_convertible_v<MetricComponents<Real>, InverseMetricComponents<Real>>);
 
 } // namespace
 

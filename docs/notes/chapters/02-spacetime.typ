@@ -11,6 +11,8 @@ Both `metric(x)` and `inverse_metric(x)` depend on position $x^mu$ alone. In the
 == Index-aware types
 While most of this project relies on `vec4's`, in order to distinguish between them and check upper and lower index roles at compile time, we define several distinct types: coordinate tuples, tangent vectors, and covectors.
 
+All of these are aliases of two storage templates (`Components4<Tag, T>` and `Components4x4<Tag, T>`) that differ only by an empty tag type. The code is shared, but `Vec4<T>` and `Covec4<T>` are unrelated types with no conversion between them, so an index mix-up is a compile error.
+
 - `Point4<T>`: holds the four dimensional affine coordinates $x^(mu )$. Note no vector space operations make sense on these points.
 - `Vec4<T>`: Hold the contravariant components $v^(mu)$ of a tangent vector $v = v^mu partial_mu$, such as the direction of the ray or the observer four-velocity $u^mu$
 - `Covec4<T>`: Hold the covariant components $p_mu$ of the cotangent vector (one form) $alpha = alpha_mu d x_mu$, such as photon or particle four-momentum $p_mu$.
@@ -55,7 +57,7 @@ The `Spacetime` concept constrains a type `S` using a reference `x` of type `Poi
 Several operations are omitted from `Spacetime`, so they can written once in generic code over any `Spacetime`: Hamilton's equations and integrators, `raise`, `lower`, `contract`, null-geodesic checks, orthonormal tetrads and redshift formulas, capture tests (such as $r < r_+ (1 + epsilon)$), and Christoffel Symbols
 .
 === Derivatives of the inverse metric
-// Templating on the scalar type; forward-mode AD with bh::Dual (still TODO).
+The integrator needs $partial_alpha g^(mu nu)$ as well as $g^(mu nu)$. Instead of coding the derivative by hand, `metric` and `inverse_metric` are templates on the scalar type, and the derivative comes from evaluating the same code with a forward-mode AD scalar (`Dual`, `Jet`) in place of `Real`. See the section on automatic differentiation in the numerics chapter. The component types above hold any such scalar, so `Point4<Dual<>>` is a point carrying its own derivative. The `Spacetime` concept checks only the `Real` instantiation. `SpacetimeAD` additionally requires `metric` and `inverse_metric` to accept `Point4<Dual<Real>>` and `Point4<Jet<Real, 2>>` and return the matching component types, so a metric written with a `Real`-only helper is rejected at the concept instead of deep inside a template. It checks declared signatures only: whether the body compiles for a given scalar is decided when it is instantiated, which the gradient tests do.
 
 == Optional capabilities
 === Conserved quantities
@@ -65,7 +67,7 @@ Several operations are omitted from `Spacetime`, so they can written once in gen
 // Static, ZAMO, circular orbit: four-velocities and where each exists.
 
 === Jacobians, pushforward and pullback
-// How Vec4 and Covec4 components transform between a chart and Cartesian.
+A change of coordinates with Jacobian $J^alpha_nu = partial x_"cart"^alpha \/ partial x^nu$ carries vectors and covectors along with it, through the two `pushforward` overloads in `spacetime.hpp`: a vector transforms with $J$, $v'^alpha = J^alpha_nu v^nu$, and a covector with the inverse, $k'_alpha = (J^(-1))^nu_alpha k_nu$, which is what keeps the pairing $k_mu v^mu$ the same number in both charts. `Jacobian4` stores both $J$ and $J^(-1)$, and `J.inverted()` swaps them, so `pushforward(J.inverted(), v)` goes from Cartesian back to the chart.
 
 == Concrete spacetimes
 === Minkowski

@@ -47,6 +47,7 @@ Embree 4 installed).
 ```
 src/bh/
   config.hpp        bh::Real (= double), refuses to build with fast-math
+  math/             forward-mode AD scalars: Dual, Jet<T,K> (higher order / nesting)
   image/            Image buffer, PNG/PPM writers (sRGB encode, no tone map)
   spacetime/        TODO: Spacetime interface, Minkowski, Schwarzschild, Kerr
   integrator/       TODO: geodesic integration (Dormand–Prince etc.)
@@ -72,4 +73,6 @@ and the x86 cluster. So all project code is built with:
   `/fp:precise` on MSVC
 - never `-ffast-math` / `/fp:fast` (`config.hpp` stops the build if it's on)
 
-Tests compare floats with tolerances (`doctest::Approx`), never `==`.
+Tests compare floats with tolerances (`doctest::Approx`), never `==`, except where two code
+paths are meant to do bit-identical arithmetic (e.g. `Jet<T,1>` vs `Dual`); `-ffp-contract=off`
+makes that a fair demand.
