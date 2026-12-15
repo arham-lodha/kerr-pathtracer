@@ -1,7 +1,7 @@
 // Tests for one Dormand–Prince 5(4) step (stage 2 of the integrator), on ODEs with known
 // solutions so no metric is involved.
 //
-// Expected API (src/bh/integrator/dopri5.hpp; rename freely and adjust here):
+// Expected API (src/bh/integrator/dormand_prince.hpp; rename freely and adjust here):
 //
 //   template <class Y, class D> struct DP5Step { Y y; D err; D k_last; };
 //     y      : 5th-order solution at lambda + h
@@ -27,7 +27,7 @@
 #include <initializer_list>
 #include <numbers>
 
-#include "bh/integrator/dopri5.hpp"
+#include "bh/integrator/dormand_prince.hpp"
 
 namespace {
 
