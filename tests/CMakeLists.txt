@@ -13,6 +13,7 @@ add_executable(bh_tests
     test_spacetime_interface.cpp
     test_minkowski.cpp
     test_schwarzschild_ks.cpp
+    test_geodesic_rhs.cpp
 )
 target_link_libraries(bh_tests PRIVATE bh::core doctest::doctest)
 

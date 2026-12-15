@@ -4,12 +4,13 @@
 //   dx^m/dl   =  dH/dp_m = g^{mn} p_n
 //   dp_a/dl   = -dH/dx^a = -1/2 (d_a g^{mn}) p_m p_n
 //
-// Expected API (src/bh/integrator/hamiltonian.hpp; rename freely and adjust here):
+// API (src/bh/integrator/hamiltonian.hpp), instantiated here with T = Real:
 //
-//   template <class T> struct PhaseState      { Point4<T> x; Covec4<T> p; };
-//   template <class T> struct PhaseDerivative { Vec4<T> dx; Covec4<T> dp; };
-//   template <SpacetimeAD S> Real hamiltonian(const S&, const PhaseState<Real>&);
-//   template <SpacetimeAD S> PhaseDerivative<Real> geodesic_rhs(const S&, const PhaseState<Real>&);
+//   template <class T> struct PhaseSpaceState { Point4<T> x; Covec4<T> p; };
+//   template <class T> struct PhaseSpaceTangent { Vec4<T> dx; Covec4<T> dp; };
+//   template <SpacetimeAD S, class T> T hamiltonian(const S&, const PhaseSpaceState<T>&);
+//   template <SpacetimeAD S, class T>
+//   PhaseSpaceTangent<T> geodesic_rhs(const S&, const PhaseSpaceState<T>&);
 //
 // What is checked:
 //   * Minkowski: H = 1/2(-p_t^2 + |p|^2), dx = eta p, dp = 0 exactly.
@@ -18,9 +19,6 @@
 //     rounding-level zeros: d_t g^{mn} = 0  =>  dp_t = 0 exactly;  rotation about z is a Killing
 //     field  =>  d/dl (x p_y - y p_x) = 0;  reflection z -> -z  =>  a ray in the equatorial plane
 //     stays there.
-//
-// NOT YET IN THE BUILD: add test_geodesic_rhs.cpp to tests/CMakeLists.txt once hamiltonian.hpp
-// exists.
 #include <doctest/doctest.h>
 
 #include <array>
@@ -35,7 +33,7 @@ namespace {
 
 using bh::Covec4;
 using bh::Minkowski;
-using bh::PhaseState;
+using bh::PhaseSpaceState;
 using bh::Point4;
 using bh::Real;
 using bh::SchwarzschildKS;
@@ -46,7 +44,7 @@ constexpr Real kM = 1.0; // horizon at r = 2
 // States outside the horizon, one inside (r = sqrt(3)), with assorted momenta. They are not
 // necessarily null: the equations of motion hold for any H, and the derivative checks are
 // sharper when H != 0.
-const std::array<PhaseState<Real>, 5> kStates = {{
+const std::array<PhaseSpaceState<Real>, 5> kStates = {{
     {{{0.0, 6.0, 0.0, 0.0}}, {{-1.0, -0.8, 0.3, 0.0}}},
     {{{0.0, 3.0, 4.0, 0.0}}, {{-1.0, 0.2, -0.9, 0.1}}},
     {{{1.0, -2.0, 3.0, 6.0}}, {{-2.0, 0.5, 0.5, -1.5}}},
@@ -59,7 +57,7 @@ const std::array<PhaseState<Real>, 5> kStates = {{
 constexpr Real kFdStep = 1e-6;
 constexpr Real kFdTol = 1e-7;
 
-template <class S> Real dH_dx(const S& s, PhaseState<Real> st, size_t a) {
+template <class S> Real dH_dx(const S& s, PhaseSpaceState<Real> st, size_t a) {
     const Real x0 = st.x[a];
     st.x[a] = x0 + kFdStep;
     const Real hp = bh::hamiltonian(s, st);
@@ -68,7 +66,7 @@ template <class S> Real dH_dx(const S& s, PhaseState<Real> st, size_t a) {
     return (hp - hm) / (2.0 * kFdStep);
 }
 
-template <class S> Real dH_dp(const S& s, PhaseState<Real> st, size_t m) {
+template <class S> Real dH_dp(const S& s, PhaseSpaceState<Real> st, size_t m) {
     const Real p0 = st.p[m];
     st.p[m] = p0 + kFdStep;
     const Real hp = bh::hamiltonian(s, st);
@@ -142,7 +140,7 @@ TEST_CASE("geodesic_rhs: L_z = x p_y - y p_x is conserved (rotation about z is K
 
 TEST_CASE("geodesic_rhs: equatorial rays stay equatorial") {
     const SchwarzschildKS s(kM);
-    const PhaseState<Real> st{{{0.0, 5.0, -2.0, 0.0}}, {{-1.0, -0.4, 0.8, 0.0}}};
+    const PhaseSpaceState<Real> st{{{0.0, 5.0, -2.0, 0.0}}, {{-1.0, -0.4, 0.8, 0.0}}};
     const auto d = bh::geodesic_rhs(s, st);
     CHECK(d.dx[3] == 0.0);
     CHECK(d.dp[3] == 0.0);
