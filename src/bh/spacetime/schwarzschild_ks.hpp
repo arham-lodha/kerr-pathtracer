@@ -35,7 +35,7 @@ class SchwarzschildKS {
         const T r = sqrt(r2);
 
         const T two_H = 2.0 * mass_ / r;
-        const Point4<T> l{T(1.0), x[1] / r, x[2] / r, x[3] / r};
+        const Covec4<T> l{T(1.0), x[1] / r, x[2] / r, x[3] / r}; // l_mu
 
         MetricComponents<T> g{};
         g(0, 0) = -1.0;
@@ -43,14 +43,14 @@ class SchwarzschildKS {
         g(2, 2) = 1.0;
         g(3, 3) = 1.0;
 
-        for (int mu = 0; mu < 4; ++mu) {
-            for (int nu = 0; nu < 4; ++nu) {
+        for (std::size_t mu = 0; mu < 4; ++mu) {
+            for (std::size_t nu = 0; nu < 4; ++nu) {
                 g(mu, nu) += two_H * l[mu] * l[nu];
             }
         }
 
         return g;
-    };
+    }
     template <class T>
     constexpr InverseMetricComponents<T> inverse_metric(const Point4<T>& x) const noexcept {
         const T r2 = x[1] * x[1] + x[2] * x[2] + x[3] * x[3];
@@ -59,7 +59,7 @@ class SchwarzschildKS {
         const T r = sqrt(r2);
 
         const T two_H = 2.0 * mass_ / r;
-        const Point4<T> l{T(-1.0), x[1] / r, x[2] / r, x[3] / r};
+        const Vec4<T> l{T(-1.0), x[1] / r, x[2] / r, x[3] / r}; // l^mu = eta^{mu nu} l_nu
 
         InverseMetricComponents<T> g_inv{};
         g_inv(0, 0) = -1.0;
@@ -67,14 +67,14 @@ class SchwarzschildKS {
         g_inv(2, 2) = 1.0;
         g_inv(3, 3) = 1.0;
 
-        for (int mu = 0; mu < 4; ++mu) {
-            for (int nu = 0; nu < 4; ++nu) {
+        for (std::size_t mu = 0; mu < 4; ++mu) {
+            for (std::size_t nu = 0; nu < 4; ++nu) {
                 g_inv(mu, nu) -= two_H * l[mu] * l[nu];
             }
         }
 
         return g_inv;
-    };
+    }
 };
 
 static_assert(Spacetime<SchwarzschildKS>, "SchwarzschildKS does not satisfy the Spacetime concept");

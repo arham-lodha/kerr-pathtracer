@@ -41,15 +41,14 @@ constexpr Real kEta[4][4] = {
 } // namespace
 
 TEST_CASE("Minkowski: basic properties") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     CHECK(Minkowski::chart == bh::Chart::MinkowskiCartesian);
     CHECK(m.mass() == 0.0);
     CHECK(m.horizon_radius() == 0.0);
-    CHECK(Minkowski(2.5).mass() == 2.5); // stored as given, even though it plays no role in g
 }
 
 TEST_CASE("Minkowski: radius is the Euclidean distance and ignores t") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     CHECK(m.radius({{0.0, 0.0, 0.0, 0.0}}) == 0.0);
     CHECK(m.radius({{0.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
     CHECK(m.radius({{99.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
@@ -58,7 +57,7 @@ TEST_CASE("Minkowski: radius is the Euclidean distance and ignores t") {
 }
 
 TEST_CASE("Minkowski: Cartesian maps are the identity and round-trip exactly") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     for (const auto& x : kPoints) {
         const auto c = m.to_cartesian(x);
         const auto back = m.from_cartesian(c);
@@ -70,7 +69,7 @@ TEST_CASE("Minkowski: Cartesian maps are the identity and round-trip exactly") {
 }
 
 TEST_CASE("Minkowski: metric and inverse metric are diag(-1,1,1,1) at every point") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     for (const auto& x : kPoints) {
         const auto g = m.metric(x);
         const auto g_inv = m.inverse_metric(x);
@@ -84,7 +83,7 @@ TEST_CASE("Minkowski: metric and inverse metric are diag(-1,1,1,1) at every poin
 }
 
 TEST_CASE("Minkowski: g g^-1 = identity") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     const Point4<Real> x = kPoints[2];
     const auto g = m.metric(x);
     const auto g_inv = m.inverse_metric(x);
@@ -98,7 +97,7 @@ TEST_CASE("Minkowski: g g^-1 = identity") {
 }
 
 TEST_CASE("Minkowski: lower and raise are inverse to each other") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     const Point4<Real> x = kPoints[3];
     const auto g = m.metric(x);
     const auto g_inv = m.inverse_metric(x);
@@ -116,7 +115,7 @@ TEST_CASE("Minkowski: lower and raise are inverse to each other") {
 }
 
 TEST_CASE("Minkowski: causal character of vectors") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     const auto g = m.metric(kPoints[1]);
     auto norm2 = [&](const Vec4<Real>& v) { return bh::contract(bh::lower(g, v), v); };
 
@@ -128,7 +127,7 @@ TEST_CASE("Minkowski: causal character of vectors") {
 }
 
 TEST_CASE("Minkowski: null covector has g^{mn} p_m p_n = 0 (the Hamiltonian vanishes)") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     const auto g_inv = m.inverse_metric(kPoints[2]);
     // Photon with energy 1 moving along the unit vector n: p_mu = (-1, n).
     const Real n[3] = {0.6, 0.0, 0.8};
@@ -139,7 +138,7 @@ TEST_CASE("Minkowski: null covector has g^{mn} p_m p_n = 0 (the Hamiltonian vani
 }
 
 TEST_CASE("Minkowski: metric is constant, so Dual and Jet derivatives are exactly zero") {
-    const Minkowski m(0.0);
+    const Minkowski m{};
     for (const auto& x : kPoints) {
         for (size_t a = 0; a < 4; ++a) {
             Point4<Dual<>> xd;
@@ -169,7 +168,7 @@ TEST_CASE("Minkowski: metric is constant, so Dual and Jet derivatives are exactl
 }
 
 TEST_CASE("Minkowski: usable in constant expressions") {
-    constexpr Minkowski m(0.0);
+    constexpr Minkowski m{};
     constexpr auto g = m.metric(Point4<Real>{{0.0, 1.0, 2.0, 3.0}});
     static_assert(g(0, 0) == -1.0);
     static_assert(g(1, 1) == 1.0);

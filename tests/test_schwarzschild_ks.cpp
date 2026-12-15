@@ -16,7 +16,7 @@
 
 #include "bh/math/dual.hpp"
 #include "bh/math/jets.hpp"
-#include "bh/spacetime/schwarzchildKS.hpp"
+#include "bh/spacetime/schwarzschild_ks.hpp"
 
 namespace {
 

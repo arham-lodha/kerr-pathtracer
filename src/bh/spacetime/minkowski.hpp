@@ -8,15 +8,13 @@
 namespace bh {
 
 class Minkowski {
-  private:
-    Real mass_{};
-
   public:
     static constexpr Chart chart = Chart::MinkowskiCartesian;
 
-    explicit constexpr Minkowski(Real mass) noexcept : mass_(mass) {}
+    constexpr Minkowski() noexcept = default;
 
-    constexpr Real mass() const noexcept { return mass_; }
+    /// Flat spacetime has no mass.
+    constexpr Real mass() const noexcept { return 0.0; }
 
     Real radius(Point4<Real> x) const noexcept {
         // In Minkowski, the radius is just the Euclidean distance from the origin in spatial
