@@ -3,10 +3,10 @@
 //
 // Expected API (src/bh/integrator/dormand_prince.hpp; rename freely and adjust here):
 //
-//   template <class Y, class D> struct DP5Step { Y y; D err; D k_last; };
+//   template <class Y, class D> struct DP5Step { Y y; D error; D kfinal; };
 //     y      : 5th-order solution at lambda + h
-//     err    : y5 - y4, the embedded error estimate (a D, i.e. a difference of states)
-//     k_last : f(y) at the new point (FSAL: the 7th stage is the next step's k1)
+//     error  : y5 - y4, the embedded error estimate (a D, i.e. a difference of states)
+//     kfinal : f(y) at the new point (FSAL: the 7th stage is the next step's k1)
 //   template <class Y, class D, class F>
 //   DP5Step<Y, D> dopri5_step(F&& f, const Y& y, const D& k1, Real h);   // k1 = f(y)
 //
@@ -17,10 +17,10 @@
 //   * local error of y   ~ h^6  (5th-order method)      -> halving h divides it by ~64
 //   * err estimate       ~ h^5  (it is the 4th-order error) -> halving h divides it by ~32
 //   * global error over a fixed interval ~ h^5           -> halving h divides it by ~32
-//   * FSAL: k_last is exactly f(y_new)
+//   * FSAL: kfinal is exactly f(y_new)
 //   * y' = const is integrated exactly, with zero error estimate
 //
-// NOT YET IN THE BUILD: add test_dopri5_step.cpp to tests/CMakeLists.txt once dopri5.hpp exists.
+// NOT YET IN THE BUILD: add test_dopri5_step.cpp to tests/CMakeLists.txt once dopri5_step is implemented.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -53,7 +53,7 @@ Real local_error_growth(Real h) {
 
 Real err_estimate_growth(Real h) {
     const auto s = bh::dopri5_step(growth, Real{1.0}, Real{1.0}, h);
-    return std::abs(s.err);
+    return std::abs(s.error);
 }
 
 // Global error at t = 2 pi after n equal steps of the oscillator, threading FSAL through.
@@ -64,7 +64,7 @@ Real global_error_oscillator(int n) {
     for (int i = 0; i < n; ++i) {
         const auto s = bh::dopri5_step(oscillator, y, k, h);
         y = s.y;
-        k = s.k_last;
+        k = s.kfinal;
     }
     return std::hypot(y.a - 1.0, y.b);
 }
@@ -118,8 +118,8 @@ TEST_CASE("dopri5_step: FSAL stage equals f at the new point") {
     const V2 y{0.3, -0.7};
     const auto s = bh::dopri5_step(oscillator, y, oscillator(y), 0.25);
     const V2 f_new = oscillator(s.y);
-    CHECK(s.k_last.a == f_new.a);
-    CHECK(s.k_last.b == f_new.b);
+    CHECK(s.kfinal.a == f_new.a);
+    CHECK(s.kfinal.b == f_new.b);
 }
 
 TEST_CASE("dopri5_step: constant right-hand side is integrated exactly") {
@@ -129,6 +129,6 @@ TEST_CASE("dopri5_step: constant right-hand side is integrated exactly") {
     const auto s = bh::dopri5_step(constant, y, constant(y), 0.5);
     CHECK(s.y.a == doctest::Approx(2.0).epsilon(1e-15));
     CHECK(s.y.b == doctest::Approx(-0.5).epsilon(1e-15));
-    CHECK(std::abs(s.err.a) < 1e-15);
-    CHECK(std::abs(s.err.b) < 1e-15);
+    CHECK(std::abs(s.error.a) < 1e-15);
+    CHECK(std::abs(s.error.b) < 1e-15);
 }

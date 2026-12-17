@@ -2,6 +2,7 @@
 
 #include <bh/integrator/hamiltonian.hpp>
 #include <bh/integrator/ode_space.hpp>
+#include <bh/math/dual.hpp>
 #include <stdexcept>
 
 namespace bh {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bh/integrator/ode_space.hpp>
+#include <bh/math/dual.hpp>
 #include <bh/spacetime/spacetime.hpp>
 #include <cmath>
 #include <cstddef>

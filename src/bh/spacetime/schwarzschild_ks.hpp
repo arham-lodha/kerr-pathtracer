@@ -75,10 +75,26 @@ class SchwarzschildKS {
 
         return g_inv;
     }
+
+    template <class T> constexpr KSData<T> ks_data(const Point4<T>& x) const noexcept {
+        const T r2 = x[1] * x[1] + x[2] * x[2] + x[3] * x[3];
+
+        using std::sqrt;
+        const T r = sqrt(r2);
+
+        const T two_H = 2.0 * mass_ / r;
+        const Vec4<T> l{T(-1.0), x[1] / r, x[2] / r, x[3] / r}; // l^mu = eta^{mu nu} l_nu
+
+        return {two_H, l};
+    }
 };
 
 static_assert(Spacetime<SchwarzschildKS>, "SchwarzschildKS does not satisfy the Spacetime concept");
 static_assert(SpacetimeAD<SchwarzschildKS>,
               "SchwarzschildKS does not satisfy the SpacetimeAD concept");
+static_assert(KerrSchildForm<SchwarzschildKS>,
+              "SchwarzschildKS does not satisfy the KerrSchildForm concept");
 
+static_assert(KerrSchildFormAD<SchwarzschildKS>,
+              "SchwarzschildKS does not satisfy the KerrSchildFormAD concept");
 } // namespace bh

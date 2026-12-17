@@ -28,7 +28,6 @@
 #include <cstddef>
 
 #include "bh/config.hpp"
-#include "bh/math/dual.hpp"
 #include "bh/math/dual_n.hpp"
 #include "bh/math/jets.hpp"
 
@@ -122,7 +121,7 @@ template <class T> constexpr T contract(const Covec4<T>& k, const Vec4<T>& v) {
     return result;
 }
 
-template <class T> constexpr T advance(const Point4<T>& x, const Vec4<T>& v, T dt) {
+template <class T> constexpr Point4<T> advance(const Point4<T>& x, const Vec4<T>& v, T dt) {
     Point4<T> result{};
     for (std::size_t mu = 0; mu < 4; ++mu) {
         result[mu] = x[mu] + v[mu] * dt;
@@ -200,6 +199,27 @@ concept SpacetimeAD = Spacetime<S> && requires(const S& s, const Point4<DualN<Re
     { s.metric(xj) } -> std::same_as<MetricComponents<Jet<Real, 2>>>;
     { s.inverse_metric(xj) } -> std::same_as<InverseMetricComponents<Jet<Real, 2>>>;
 };
+
+template <class T> struct KSData {
+    T f{};       // scalar function H(x) in the Kerr-Schild metric g_{μν} = η_{μν} + 2 H l_μ l_ν
+    Vec4<T> l{}; // null vector field l^μ(x) in the Kerr-Schild metric
+
+    constexpr T norm_squared() const {
+        return l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3]; // l^μ l_μ
+    }
+};
+
+template <class S, class T>
+concept HasKSData = requires(const S& s, const Point4<T>& x) {
+    { s.ks_data(x) } -> std::same_as<KSData<T>>;
+};
+
+template <class S>
+concept KerrSchildForm = Spacetime<S> && HasKSData<S, Real>;
+
+template <class S>
+concept KerrSchildFormAD = SpacetimeAD<S> && HasKSData<S, Real> && HasKSData<S, DualN<Real, 4>> &&
+                           HasKSData<S, Jet<Real, 2>>;
 
 // Conserved quantities along geodesics in stationary/axisymmetric spacetimes.
 template <class T> struct ConservedEnergyAngular {
