@@ -98,6 +98,15 @@ constexpr Vec4<T> raise(const InverseMetricComponents<T>& g_inv, const Covec4<T>
     return v;
 }
 
+// Raise with η^{μν} = diag(-1, 1, 1, 1): only valid in a Cartesian chart (Minkowski / Kerr–Schild).
+template <class T> constexpr Vec4<T> raise_minkowski(const Covec4<T>& k) {
+    return Vec4<T>{{-k[0], k[1], k[2], k[3]}};
+}
+
+template <class T> constexpr Covec4<T> lower_minkowski(const Vec4<T>& v) {
+    return Covec4<T>{-v[0], v[1], v[2], v[3]};
+}
+
 // Lower a vector v^μ to a covector k_μ using the metric g_{μν}.
 // v^μ -> k_μ = g_{μν} v^ν
 template <class T> constexpr Covec4<T> lower(const MetricComponents<T>& g, const Vec4<T>& v) {
@@ -200,12 +209,13 @@ concept SpacetimeAD = Spacetime<S> && requires(const S& s, const Point4<DualN<Re
     { s.inverse_metric(xj) } -> std::same_as<InverseMetricComponents<Jet<Real, 2>>>;
 };
 
+// Kerr–Schild form: g_{μν} = η_{μν} + f l_μ l_ν, g^{μν} = η^{μν} - f l^μ l^ν, l null.
 template <class T> struct KSData {
-    T f{};       // scalar function H(x) in the Kerr-Schild metric g_{μν} = η_{μν} + 2 H l_μ l_ν
-    Vec4<T> l{}; // null vector field l^μ(x) in the Kerr-Schild metric
+    T f{}; // scalar f(x), the full coefficient of l l: 2M/r (Schwarzschild), 2Mr³/(r⁴+a²z²) (Kerr)
+    Vec4<T> l{}; // null vector field l^μ(x), upper index
 
     constexpr T norm_squared() const {
-        return l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3]; // l^μ l_μ
+        return -l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3]; // η_{μν} l^μ l^ν, 0 if null
     }
 };
 

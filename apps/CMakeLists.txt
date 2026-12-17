@@ -1,2 +1,3 @@
 add_subdirectory(hello_render)
 add_subdirectory(bench_gradient)
+add_subdirectory(bench_geodesic_rhs)

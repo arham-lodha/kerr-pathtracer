@@ -75,7 +75,87 @@ template <class S> Real dH_dp(const S& s, PhaseSpaceState<Real> st, size_t m) {
     return (hp - hm) / (2.0 * kFdStep);
 }
 
+// SchwarzschildKS with ks_data hidden: same metric, but it fails HasKSData, so geodesic_rhs takes
+// the generic inverse_metric path. Comparing it with the real SchwarzschildKS compares the two
+// paths on identical physics.
+class GenericSchwarzschildKS {
+    SchwarzschildKS inner_;
+
+  public:
+    static constexpr bh::Chart chart = SchwarzschildKS::chart;
+
+    explicit constexpr GenericSchwarzschildKS(Real mass) : inner_(mass) {}
+
+    constexpr Real mass() const { return inner_.mass(); }
+    constexpr Real horizon_radius() const { return inner_.horizon_radius(); }
+    Real radius(Point4<Real> x) const { return inner_.radius(x); }
+    constexpr Point4<Real> to_cartesian(const Point4<Real>& x) const { return inner_.to_cartesian(x); }
+    constexpr Point4<Real> from_cartesian(const Point4<Real>& x) const {
+        return inner_.from_cartesian(x);
+    }
+    template <class T> constexpr bh::MetricComponents<T> metric(const Point4<T>& x) const {
+        return inner_.metric(x);
+    }
+    template <class T>
+    constexpr bh::InverseMetricComponents<T> inverse_metric(const Point4<T>& x) const {
+        return inner_.inverse_metric(x);
+    }
+};
+
+static_assert(bh::SpacetimeAD<GenericSchwarzschildKS>);
+static_assert(bh::KerrSchildFormAD<SchwarzschildKS>);
+static_assert(!bh::HasKSData<GenericSchwarzschildKS, Real>,
+              "the generic wrapper must not take the fast path");
+
+// Fast and generic agree to rounding: they evaluate the same sqrt / divisions, but the generic
+// path contracts a 16-entry g^{mn} where the fast path uses f (l.p)^2, so they are not bitwise equal.
+constexpr Real kPathTol = 1e-13;
+
+bool close(Real a, Real b) { return std::abs(a - b) <= kPathTol * (1.0 + std::abs(a) + std::abs(b)); }
+
 } // namespace
+
+TEST_CASE("geodesic_rhs: Kerr-Schild fast path matches the generic path") {
+    const SchwarzschildKS fast(kM);
+    const GenericSchwarzschildKS generic(kM);
+    for (const auto& st : kStates) {
+        const auto df = bh::geodesic_rhs(fast, st);
+        const auto dg = bh::geodesic_rhs(generic, st);
+        for (size_t a = 0; a < 4; ++a) {
+            CAPTURE(a);
+            CHECK(close(df.dx[a], dg.dx[a]));
+            CHECK(close(df.dp[a], dg.dp[a]));
+        }
+    }
+}
+
+TEST_CASE("geodesic_rhs: fast path matches the generic path with an outer Dual layer") {
+    // The flow itself is differentiated (T = Dual<Real>): the fast path now has to run
+    // ks_data on DualN<Dual<Real>, 4>. Seed the outer derivative along each phase-space coordinate
+    // in turn and compare both the values and the outer derivatives.
+    using D = bh::Dual<Real>;
+    const SchwarzschildKS fast(kM);
+    const GenericSchwarzschildKS generic(kM);
+    for (const auto& st : kStates) {
+        for (size_t seed = 0; seed < 8; ++seed) {
+            CAPTURE(seed);
+            PhaseSpaceState<D> sd{};
+            for (size_t m = 0; m < 4; ++m) {
+                sd.x[m] = D(st.x[m], seed == m ? 1.0 : 0.0);
+                sd.p[m] = D(st.p[m], seed == 4 + m ? 1.0 : 0.0);
+            }
+            const auto df = bh::geodesic_rhs(fast, sd);
+            const auto dg = bh::geodesic_rhs(generic, sd);
+            for (size_t a = 0; a < 4; ++a) {
+                CAPTURE(a);
+                CHECK(close(df.dx[a].value, dg.dx[a].value));
+                CHECK(close(df.dx[a].derivative, dg.dx[a].derivative));
+                CHECK(close(df.dp[a].value, dg.dp[a].value));
+                CHECK(close(df.dp[a].derivative, dg.dp[a].derivative));
+            }
+        }
+    }
+}
 
 TEST_CASE("geodesic_rhs: Minkowski is free motion") {
     const Minkowski s;
