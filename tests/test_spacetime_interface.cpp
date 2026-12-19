@@ -20,7 +20,7 @@ struct CompleteProbe {
     static constexpr Chart chart = Chart::KerrSchildCartesian;
     Real mass() const;
     Real horizon_radius() const;
-    Real radius(const Point4<Real>& x) const;
+    template <class T> T radius(const Point4<T>& x) const;
     template <class T> MetricComponents<T> metric(const Point4<T>& x) const;
     template <class T> InverseMetricComponents<T> inverse_metric(const Point4<T>& x) const;
     Point4<Real> to_cartesian(const Point4<Real>& x) const;

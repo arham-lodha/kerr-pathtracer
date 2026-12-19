@@ -49,11 +49,11 @@ TEST_CASE("Minkowski: basic properties") {
 
 TEST_CASE("Minkowski: radius is the Euclidean distance and ignores t") {
     const Minkowski m{};
-    CHECK(m.radius({{0.0, 0.0, 0.0, 0.0}}) == 0.0);
-    CHECK(m.radius({{0.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
-    CHECK(m.radius({{99.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
-    CHECK(m.radius({{0.0, 1.0, 2.0, 2.0}}) == doctest::Approx(3.0).epsilon(1e-15));
-    CHECK(m.radius({{0.0, -1.0, -2.0, -2.0}}) == doctest::Approx(3.0).epsilon(1e-15));
+    CHECK(m.radius<Real>({{0.0, 0.0, 0.0, 0.0}}) == 0.0);
+    CHECK(m.radius<Real>({{0.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
+    CHECK(m.radius<Real>({{99.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
+    CHECK(m.radius<Real>({{0.0, 1.0, 2.0, 2.0}}) == doctest::Approx(3.0).epsilon(1e-15));
+    CHECK(m.radius<Real>({{0.0, -1.0, -2.0, -2.0}}) == doctest::Approx(3.0).epsilon(1e-15));
 }
 
 TEST_CASE("Minkowski: Cartesian maps are the identity and round-trip exactly") {

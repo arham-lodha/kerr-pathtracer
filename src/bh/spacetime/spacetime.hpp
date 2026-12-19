@@ -162,12 +162,13 @@ enum class Chart {
 //   Real horizon_radius() const;        r_+ (0 if there is no horizon)
 //   Real radius(x) const;               BL-like radius r at x, chart-independent
 //                                       meaning; used for capture/escape tests
+//                                       (a template on the scalar, like metric)
 //   MetricComponents<Real>        metric(x) const;
 //   InverseMetricComponents<Real> inverse_metric(x) const;
 //   Point4<Real> to_cartesian(x) const;   x -> Kerr–Schild Cartesian (the common
 //   Point4<Real> from_cartesian(x) const; frame for camera and scene placement)
 //
-// metric and inverse_metric should be templates on the scalar type
+// metric, inverse_metric and radius should be templates on the scalar type
 // (template <class T> ... metric(const Point4<T>&) const) so AD can be used.
 // `Spacetime` checks only the Real instantiation; `SpacetimeAD` (below) also checks that the
 // same functions can be called with DualN and Jet points, which is what the integrator needs.
@@ -207,6 +208,8 @@ concept SpacetimeAD = Spacetime<S> && requires(const S& s, const Point4<DualN<Re
     { s.inverse_metric(xd) } -> std::same_as<InverseMetricComponents<DualN<Real, 4>>>;
     { s.metric(xj) } -> std::same_as<MetricComponents<Jet<Real, 2>>>;
     { s.inverse_metric(xj) } -> std::same_as<InverseMetricComponents<Jet<Real, 2>>>;
+    { s.radius(xd) } -> std::same_as<DualN<Real, 4>>;
+    { s.radius(xj) } -> std::same_as<Jet<Real, 2>>;
 };
 
 // Kerr–Schild form: g_{μν} = η_{μν} + f l_μ l_ν, g^{μν} = η^{μν} - f l^μ l^ν, l null.

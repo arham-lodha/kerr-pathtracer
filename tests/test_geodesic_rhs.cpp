@@ -88,7 +88,7 @@ class GenericSchwarzschildKS {
 
     constexpr Real mass() const { return inner_.mass(); }
     constexpr Real horizon_radius() const { return inner_.horizon_radius(); }
-    Real radius(Point4<Real> x) const { return inner_.radius(x); }
+    template <class T> T radius(const Point4<T>& x) const { return inner_.radius(x); }
     constexpr Point4<Real> to_cartesian(const Point4<Real>& x) const { return inner_.to_cartesian(x); }
     constexpr Point4<Real> from_cartesian(const Point4<Real>& x) const {
         return inner_.from_cartesian(x);

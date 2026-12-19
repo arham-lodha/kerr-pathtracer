@@ -1,11 +1,14 @@
 #pragma once
 
+#include "bh/config.hpp"
 #include <algorithm>
+#include <array>
 #include <bh/integrator/ode_space.hpp>
 #include <bh/math/dual.hpp>
 #include <bh/spacetime/spacetime.hpp>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <type_traits>
 
 namespace bh {
@@ -38,6 +41,18 @@ constexpr PhaseSpaceState<T> operator+(const PhaseSpaceState<T>& y, const PhaseS
     return result;
 }
 
+template <class T>
+constexpr PhaseSpaceTangent<T> operator-(const PhaseSpaceState<T>& y, const PhaseSpaceState<T>& u) {
+
+    PhaseSpaceTangent<T> result{};
+
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        result.dx[mu] = y.x[mu] - u.x[mu];
+        result.dp[mu] = y.p[mu] - u.p[mu];
+    }
+    return result;
+}
+
 /// Add two tangent vectors (sum the RK stage slopes).
 template <class T>
 constexpr PhaseSpaceTangent<T> operator+(const PhaseSpaceTangent<T>& u,
@@ -63,6 +78,36 @@ constexpr PhaseSpaceTangent<T> operator*(const std::type_identity_t<T>& s,
     return result;
 }
 
+using Flat8 = std::array<Real, 8>;
+inline constexpr Flat8 flattenState(const PhaseSpaceState<Real>& state) {
+    return {state.x[0], state.x[1], state.x[2], state.x[3],
+            state.p[0], state.p[1], state.p[2], state.p[3]};
+}
+
+inline constexpr Flat8 flattenTangent(const PhaseSpaceTangent<Real>& tangent) {
+    return {tangent.dx[0], tangent.dx[1], tangent.dx[2], tangent.dx[3],
+            tangent.dp[0], tangent.dp[1], tangent.dp[2], tangent.dp[3]};
+}
+
+inline constexpr Flat8 tolerance_scale(const Flat8& y0, const Flat8& y1, Real rtol, Real atol) {
+    Flat8 result{};
+
+    for (size_t i = 0; i < 8; i++) {
+        result[i] = atol + rtol * std::max(std::abs(y0[i]), std::abs(y1[i]));
+    }
+
+    return result;
+}
+inline Real scaled_rms(const Flat8& v, const Flat8& scale) {
+    Real sum = Real{0};
+
+    for (std::size_t i = 0; i < 8; ++i) {
+        const Real ratio = v[i] / scale[i];
+        sum += ratio * ratio;
+    }
+
+    return std::sqrt(sum / Real{8});
+}
 /// Scaled RMS norm of an embedded error estimate (Hairer, Norsett & Wanner, "Solving ODEs I",
 /// II.4):
 ///
@@ -73,20 +118,12 @@ constexpr PhaseSpaceTangent<T> operator*(const std::type_identity_t<T>& s,
 /// the new step size follows from norm^(-1/5) for a 5(4) pair. A NaN error gives a NaN norm, which
 /// fails `norm <= 1`, so such a step is rejected rather than accepted. Needs atol > 0, otherwise a
 /// component that is exactly 0 on both ends divides by zero.
+
 inline Real error_norm(const PhaseSpaceState<Real>& y0, const PhaseSpaceState<Real>& y1,
                        const PhaseSpaceTangent<Real>& err, Real rtol, Real atol) {
-    Real sum = 0;
-    const auto accumulate = [&](Real old_value, Real new_value, Real error) {
-        const Real scale = atol + rtol * std::max(std::abs(old_value), std::abs(new_value));
-        const Real ratio = error / scale;
-        sum += ratio * ratio;
-    };
-    for (std::size_t mu = 0; mu < 4; ++mu) {
-        accumulate(y0.x[mu], y1.x[mu], err.dx[mu]);
-        accumulate(y0.p[mu], y1.p[mu], err.dp[mu]);
-    }
-    return std::sqrt(sum / 8);
-}
+    return scaled_rms(flattenTangent(err),
+                      tolerance_scale(flattenState(y0), flattenState(y1), rtol, atol));
+};
 
 template <class T> class PhaseSpace {
     explicit PhaseSpace() {}

@@ -14,6 +14,8 @@ add_executable(bh_tests
     test_minkowski.cpp
     test_schwarzschild_ks.cpp
     test_geodesic_rhs.cpp
+    test_dopri5_step.cpp
+    test_trace_null.cpp
 )
 target_link_libraries(bh_tests PRIVATE bh::core doctest::doctest)
 

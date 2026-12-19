@@ -19,8 +19,6 @@
 //   * global error over a fixed interval ~ h^5           -> halving h divides it by ~32
 //   * FSAL: kfinal is exactly f(y_new)
 //   * y' = const is integrated exactly, with zero error estimate
-//
-// NOT YET IN THE BUILD: add test_dopri5_step.cpp to tests/CMakeLists.txt once dopri5_step is implemented.
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -131,4 +129,49 @@ TEST_CASE("dopri5_step: constant right-hand side is integrated exactly") {
     CHECK(s.y.b == doctest::Approx(-0.5).epsilon(1e-15));
     CHECK(std::abs(s.error.a) < 1e-15);
     CHECK(std::abs(s.error.b) < 1e-15);
+}
+
+// ---------------------------------------------------------------------------
+// Starting step size (Hairer, Norsett & Wanner II.4), on PhaseSpaceState with a hand-made rhs
+// ---------------------------------------------------------------------------
+
+namespace {
+
+bh::PhaseSpaceState<Real> make_state() {
+    bh::PhaseSpaceState<Real> y{};
+    for (std::size_t mu = 0; mu < 4; ++mu) {
+        y.x[mu] = 1.0 + static_cast<Real>(mu);
+        y.p[mu] = 0.5 - 0.25 * static_cast<Real>(mu);
+    }
+    return y;
+}
+
+} // namespace
+
+TEST_CASE("initial_step_size: constant rhs has d2 = 0, so h = min(100 h0, (0.01/d1)^(1/5))") {
+    const bh::TraceOptions opt{};
+    const bh::PhaseSpaceState<Real> y = make_state();
+    bh::PhaseSpaceTangent<Real> c{};
+    c.dx[0] = 3.0;
+    c.dp[2] = -2.0;
+    const auto f = [&c](const bh::PhaseSpaceState<Real>&) { return c; };
+
+    const bh::Flat8 yf = bh::flattenState(y);
+    const bh::Flat8 sc = bh::tolerance_scale(yf, yf, opt.rtol, opt.atol);
+    const Real d0 = bh::scaled_rms(yf, sc);
+    const Real d1 = bh::scaled_rms(bh::flattenTangent(c), sc);
+    REQUIRE(d0 > 1e-5);
+    REQUIRE(d1 > 1e-5);
+    const Real h0 = 0.01 * d0 / d1;
+
+    const Real h = bh::initial_step_size(f, y, c, opt);
+    CHECK(h == doctest::Approx(std::min(100.0 * h0, std::pow(0.01 / d1, 0.2))).epsilon(1e-12));
+}
+
+TEST_CASE("initial_step_size: zero rhs falls back to 1e-6") {
+    const bh::TraceOptions opt{};
+    const bh::PhaseSpaceState<Real> y = make_state();
+    const bh::PhaseSpaceTangent<Real> zero{};
+    const auto f = [&zero](const bh::PhaseSpaceState<Real>&) { return zero; };
+    CHECK(bh::initial_step_size(f, y, zero, opt) == 1e-6);
 }

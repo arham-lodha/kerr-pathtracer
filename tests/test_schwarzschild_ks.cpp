@@ -108,9 +108,24 @@ TEST_CASE("SchwarzschildKS: basic properties") {
 
 TEST_CASE("SchwarzschildKS: radius is the Euclidean distance and ignores t") {
     const SchwarzschildKS s(kM);
-    CHECK(s.radius({{0.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
-    CHECK(s.radius({{50.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
-    CHECK(s.radius({{0.0, -1.0, -2.0, 2.0}}) == doctest::Approx(3.0).epsilon(1e-15));
+    CHECK(s.radius<Real>({{0.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
+    CHECK(s.radius<Real>({{50.0, 3.0, 4.0, 0.0}}) == doctest::Approx(5.0).epsilon(1e-15));
+    CHECK(s.radius<Real>({{0.0, -1.0, -2.0, 2.0}}) == doctest::Approx(3.0).epsilon(1e-15));
+}
+
+TEST_CASE("SchwarzschildKS: radius with a DualN point has gradient x_i / r (and none in t)") {
+    const SchwarzschildKS s(kM);
+    const Real v[4] = {2.0, 3.0, -4.0, 12.0}; // r = 13
+    bh::Point4<bh::DualN<Real, 4>> x;
+    for (size_t a = 0; a < 4; ++a) {
+        x[a] = bh::DualN<Real, 4>::variable(v[a], a);
+    }
+    const bh::DualN<Real, 4> r = s.radius(x);
+    CHECK(r.value == doctest::Approx(13.0).epsilon(1e-15));
+    CHECK(r.grad[0] == 0.0);
+    for (size_t i = 1; i < 4; ++i) {
+        CHECK(r.grad[i] == doctest::Approx(v[i] / 13.0).epsilon(1e-14));
+    }
 }
 
 TEST_CASE("SchwarzschildKS: Cartesian maps are the identity") {
